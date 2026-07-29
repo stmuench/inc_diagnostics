@@ -22,7 +22,7 @@ This directory contains the type-safe C++ user-facing diagnostic API for `score/
    - [7.3 Generic Data Identifier (RDBI + WDBI)](#73-generic-data-identifier-rdbi--wdbi)
    - [7.4 Routine Control](#74-routine-control)
    - [7.5 Generic Service](#75-generic-service)
-   - [7.6 Serialization API](#76-serialization)
+   - [7.6 Serialization API](#76-serialization-api)
 8. [DTC API Usage](#8-dtc-api-usage)
    - [8.1 DTC Interface & Status Reporting](#81-dtc-interface--status-reporting)
    - [8.2 DTC Builder & Strongly Typed Identifiers](#82-dtc-builder--strongly-typed-identifiers)
@@ -32,7 +32,6 @@ This directory contains the type-safe C++ user-facing diagnostic API for `score/
 11. [Complete Lifecycle & Sequence Flows](#11-complete-lifecycle--sequence-flows)
 12. [Best Practices](#12-best-practices)
 13. [Key Headers & API Reference](#13-key-headers--api-reference)
-14. [Diagrams](#14-diagrams)
 
 ---
 
@@ -135,7 +134,7 @@ The library provides two primary abstraction tiers for UDS service handlers:
 
 ```sh
 # Clone the Repository
-git clone [https://github.com/eclipse-score/inc_diagnostics.git](https://github.com/eclipse-score/inc_diagnostics.git)
+git clone https://github.com/eclipse-score/inc_diagnostics.git
 cd inc_diagnostics
 
 # Build the Library
@@ -230,7 +229,6 @@ class DisplayBrightnessWriteHandler final : public score::mw::diag::uds::SimpleW
     }
 };
 ```
-
 ---
 
 ### 6.2 Full Async Interfaces (Context-Aware / Cancellation)
@@ -344,14 +342,17 @@ auto generic_did_adapter = std::make_unique<
         EngineParamsPayload{800, 90}, // Initial readable snapshot value
         EngineParamsWriteHandler{}    // Handler called upon Write()
 );
-> **Note:** Important Note on Snapshot Behavior: SerializedGenericDataIdentifier stores a snapshot of EngineParamsPayload provided at construction time. Performing a Write() executes HandleWrite(), but does not mutate the internal snapshot returned by subsequent Read() calls. If Read() needs to reflect dynamic state changes after a Write(), implement GenericDataIdentifier directly.
 
 ```
+
+> **Note:** `SerializedGenericDataIdentifier` stores a snapshot of the payload supplied at construction time. Invoking `Write()` executes `HandleWrite()`, but does not automatically update the stored snapshot used by `Read()`. If reads must reflect dynamic state after writes, implement `GenericDataIdentifier` directly.
+
 ---
 
 ### 6.4 Handler Registration Workflow & Builder API
 
-""""The registration pattern uses `DiagnosticServicesCollectionBuilder` to construct, validate, and bundle handlers into a container that can be consumed by the platform runtime's `ServiceRegistrar`.
+The registration pattern uses `DiagnosticServicesCollectionBuilder` to construct, validate, and bundle handlers into a container that can be consumed by the platform runtime's `ServiceRegistrar`.
+`DiagnosticServicesCollection` derives from `DiagnosticJobCollection` and acts as the concrete passive bundle that owns all registered diagnostic handlers.
 
 ### Lifetime Management Model
 1. **Handle Object (`DiagnosticJobCollection`)**: Base class for lifetime management. Holding the returned `std::unique_ptr<DiagnosticJobCollection>` maintains active registrations with the diagnostic middleware runtime. Dropping or destroying the pointer signals to the runtime that the handlers should be unregistered.
@@ -404,12 +405,9 @@ score::result::Result<std::unique_ptr<DiagnosticServicesCollection>, NegativeRes
     return collection_result;
 }
 ```
-
 ---
 
 ## 7. UDS API Usage
-
-> For exhaustive per-method examples and error-case variants, see `user_facing_api_examples.md`.
 
 ### 7.1 Read Data By Identifier (RDBI)
 * **Header:** `score/mw/diag/uds/read_data_by_identifier.h`
@@ -454,7 +452,7 @@ Validate input size and value ranges before committing; return `Result<void>` on
 ---
 
 ### 7.6 Serialization API
-"""The serialization layer bridges strongly typed application domain objects with raw byte streams (`ByteView` / `ByteVector`).
+The serialization layer bridges strongly typed application domain objects with raw byte streams (`ByteView` / `ByteVector`).
 
 #### Base Contracts (`score/mw/diag/uds/serialization_base.h`)
 * **`Serializable`**: Abstract interface for outbound serialization. Implementations override `virtual Result<ByteVector> Serialize() const`.
@@ -551,7 +549,7 @@ dtc_handle->OnInit([](score::mw::diag::dtc::InitReason reason) {
 ---
 
 ### 8.2 DTC Builder & Strongly Typed Identifiers
-DTC instances are built using `score::mw::diag::dtc::Builder`. `DtcBuilder` provides a fluent API for step-by-step DTC configuration — useful when configuration is built conditionally or from multiple sources.
+DTC instances are built using `score::mw::diag::dtc::Builder` which provides a fluent API for step-by-step DTC configuration — useful when configuration is built conditionally or from multiple sources.
 
 Chain `.WithMonitor()` → `.WithEvent()` → `.WithClearCondition()` → `.ConfigureDebouncing()` → `.Build()`. Call `Build()` exactly once; the builder is consumed afterwards.
 
@@ -688,15 +686,11 @@ return score::cpp::make_unexpected(*dynamic_nrc);
 | **Security Access Required** | Operation requires an unlocked security seed/key state | `0x33` (`SecurityAccessDenied`) |
 | **Hardware / NVM Write Failure** | Internal persistent memory write failed | `0x72` (`GeneralProgrammingFailure`) |
 | **Duplicate Builder Identifier** | Builder detected duplicate registration keys in `Build()` | `0x22` (`ConditionsNotCorrect` error returned at build time) |
-| **Manufacturer-Specific NRCs** | For OEM-specific conditions, use `VehicleManufacturerSpecificCNC::from(uint8_t)` | Value in `[0xF0, 0xFE]` |
+| **Manufacturer-Specific NRCs** | For OEM-specific conditions, use `VehicleManufacturerSpecificCNC::FromValue(uint8_t)` | Value in `[0xF0, 0xFE]` |
 
 ---
 
 ## 11. Complete Lifecycle & Sequence Flows
-
-Detailed diagrams live in the `diagrams/` directory:
-- **UDS Flows:** [diagrams/uds_flows.md](diagrams/uds_flows.md)
-- **DTC Lifecycle:** [diagrams/dtc_lifecycle.md](diagrams/dtc_lifecycle.md)
 
 ### Diagnostic Handler Lifecycle & ServiceRegistrar Handshake
 
@@ -736,7 +730,9 @@ Tester sends `0x22 <DID>` → Runtime calls `Read()` → `Ok(ByteVector)` → Ru
 Tester sends `0x2E <DID> <payload>` → Runtime calls `Write(ByteView)` → `Err(NRC)` → Runtime sends `0x7F 0x2E <NRC>`.
 
 ### 11.3 RoutineControl — Start / Async / Results
-Tester sends `0x31 0x01 <ID>` → Runtime calls `Start()` → `Ok(StartRoutine{reply, result_provider})` → Runtime replies immediately with `reply`. Later, Runtime invokes `result_provider()` asynchronously; tester retrieves final result via `0x31 0x03 <ID>`.
+Tester sends `0x31 0x01 <ID>` → Runtime calls `Start()` →`future<Result<ByteVector>>` is returned → Runtime waits for completion and sends the positive response payload.
+ 
+Tester may later invoke `0x31 0x03 <ID>` → Runtime calls `RequestResults()` → returns `future<Result<ByteVector>>` containing the final routine result.
 
 ### 11.4 DTC Lifecycle
 `OnInit` callback registered → Runtime fires `kRestart` → app resets debounce state → app calls `Report(kFailed)` every cycle → debounce threshold reached → DTC stored → tester reads via `0x19` → tester clears via `0x14` → Runtime fires `kClear` → app resets debounce state.
@@ -753,7 +749,7 @@ Tester sends `0x31 0x01 <ID>` → Runtime calls `Start()` → `Ok(StartRoutine{r
 ### DTC Reporting
 - Call `Report()` **every** monitoring cycle, not only when a fault is detected. The runtime's debouncer needs both `kPassed` and `kFailed` reports to track transitions correctly.
 - Always register an `OnInit` callback and reset your internal debouncing state inside it.
-- Use `ClearBehaviour::kNotClearablei` only for safety-critical DTCs that must survive a tester clear.
+- Use `ClearBehaviour::kNotClearable` only for safety-critical DTCs that must survive a tester clear.
 - Use `ClearBehaviour::kReenterAfterCleared` only when the DTC must immediately re-report after a clear (e.g., a permanent fault).
 
 ### Thread Safety
@@ -782,17 +778,3 @@ Tester sends `0x31 0x01 <ID>` → Runtime calls `Start()` → `Ok(StartRoutine{r
 | `score/mw/diag/dtc/builder.h` | Fluent `Builder` interface for DTC construction |
 | `score/mw/diag/dtc/debounce.h` | `Debounce` configuration holding `TimeBased` or `CounterBased` algorithms |
 | `score/mw/diag/dtc/identifier.h` | Strong identifier types (`MonitorIdentifier`, `EventIdentifier`, `ConditionIdentifier`) |
-
----
-
-## 14. Diagrams
-
-All diagrams live in the [`diagrams/`](diagrams/) folder, split by API area and aspect.
-Each file is colour-coded: **blue** for UDS, **amber/green** for DTC.
-
-| Diagram File | Content | Description |
-| :--- | :--- | :--- |
-| [diagrams/uds_interfaces.md](diagrams/uds_interfaces.md) | Class diagram | All UDS interfaces, inheritance and NRC error types |
-| [diagrams/uds_flows.md](diagrams/uds_flows.md) | Sequence diagrams | RDBI, WDBI, RoutineControl and generic service decision flows |
-| [diagrams/dtc_interfaces.md](diagrams/dtc_interfaces.md) | Class diagram | `Builder`, `DTC`, `Debounce`, `Identifier` types |
-| [diagrams/dtc_lifecycle.md](diagrams/dtc_lifecycle.md) | Sequence diagrams | Full DTC monitoring, debouncing and lifecycle callbacks |
