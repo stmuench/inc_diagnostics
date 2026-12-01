@@ -1,18 +1,6 @@
 [
   {
     "version": "main",
-    "url": "https://stmuench.github.io/inc_diagnostics/main/"
-  },
-  {
-    "version": "pr-3",
-    "url": "https://stmuench.github.io/inc_diagnostics/pr-3/"
-  },
-  {
-    "version": "pr-5",
-    "url": "https://stmuench.github.io/inc_diagnostics/pr-5/"
-  },
-  {
-    "version": "pr-8",
-    "url": "https://stmuench.github.io/inc_diagnostics/pr-8/"
+    "url": "https://stmuench.github.io/score_diagnostics/main/"
   }
 ]
